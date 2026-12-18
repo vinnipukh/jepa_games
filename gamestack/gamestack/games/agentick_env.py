@@ -10,8 +10,19 @@ source (``agentick/core/env.py``, ``agentick/tasks/registry.py``); install with
 from __future__ import annotations
 
 import numpy as np
+from gymnasium import spaces
 
 from gamestack.core import GameEnv
+
+
+class AnyText(spaces.Text):
+    """A Text space that accepts any string up to ``max_length``. Agentick's language observations
+    contain characters outside the charset its own ``Text`` space declares (e.g. "5×5 room"), so its
+    observations fail its own ``observation_space.contains`` (found when the real package was first
+    tested here)."""
+
+    def contains(self, x) -> bool:
+        return isinstance(x, str) and self.min_length <= len(x) <= self.max_length
 
 
 class AgentickGame(GameEnv):
@@ -24,7 +35,9 @@ class AgentickGame(GameEnv):
         self.task = task
         self.env = agentick.make(task, difficulty=difficulty, render_mode="language", reward_mode=reward_mode, **kwargs)
         self.action_space = self.env.action_space
-        self.observation_space = self.env.observation_space
+        inner = self.env.observation_space
+        self.observation_space = (AnyText(max_length=inner.max_length, min_length=inner.min_length)
+                                  if isinstance(inner, spaces.Text) else inner)
         self._last = None
         self._done = False
 

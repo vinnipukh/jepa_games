@@ -167,3 +167,16 @@ def test_agentick_adapter_with_stub(monkeypatch):
         _, r, term, trunc, _ = env.step(4)
     assert term and r == 1.0
     assert env.step(4)[4].get("illegal")  # after the end every action is illegal
+
+
+def test_multiturn_training_runs_on_real_agentick():
+    pytest.importorskip("agentick")
+    from gamestack.rl.models import BagOfWords
+    from gamestack.rl.multiturn import MultiTurnConfig, multiturn_step
+
+    env = make("agentick", task="GoToGoal-v0", difficulty="easy")
+    m = BagOfWords(env.action_space.n)
+    opt = torch.optim.Adam(m.parameters(), lr=0.01)
+    out = multiturn_step(m, opt, lambda: make("agentick", task="GoToGoal-v0", difficulty="easy"), range(2),
+                         MultiTurnConfig(group_size=2, max_steps=30))
+    assert out["mean_len"] >= 1 and out["loss"] == out["loss"]

@@ -23,7 +23,7 @@ prompt, info = mix.reset(seed=0)
 | `go` (5/7/9) | own | done |
 | `uno` | own | done |
 | `classify` (topic / majority / parity / ordinal / compose, or any HF dataset) | own | done |
-| `agentick` (37 grid-world tasks) | [roger-creus/agentick](https://github.com/roger-creus/agentick), MIT, optional install | adapter written, tested on a stub |
+| `agentick` (37 grid-world tasks) | [roger-creus/agentick](https://github.com/roger-creus/agentick), MIT, optional install (`.[agentick]`) | done, tested on the real package (0.1.0) |
 | `crafter` (Minecraft-like) | crafter | done |
 | `openfront` clone | own | planned |
 | `openfront` real engine | OpenFrontIO (AGPL, external process) | planned |
