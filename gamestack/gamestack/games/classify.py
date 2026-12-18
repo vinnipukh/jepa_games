@@ -14,6 +14,10 @@ Tasks (procedural, deterministic per seed, with difficulty knobs):
 * ``ordinal``: ordered levels; each word carries a level equal to the true one, or off by one with
   probability ``noise``. Use the ranked probability score (``env.ordinal`` is True): wrong-by-one beats
   wrong-by-three.
+* ``compose``: two segments, each with its own topic, and a question naming one segment; the label
+  is that segment's topic. ``split="train"`` never asks about segment B with a topic in ``held_out``;
+  ``split="test"`` only asks those. Training on one split and testing on the other measures whether a
+  model composes "which segment" with "which topic" instead of memorising combinations.
 * ``parity``: a binary string; the label is its parity (hard for bag-of-words models; a useful
   probe of whether a model really reads the input).
 
@@ -52,12 +56,16 @@ class ClassificationEnv(GameEnv):
         max_attempts: int = 3,
         data: tuple[Sequence[str], Sequence[int], Sequence[str]] | None = None,
         max_chars: int = 4096,
+        split: str = "all",
+        held_out: tuple[int, ...] = (0,),
     ):
         super().__init__()
-        assert task in ("topic", "majority", "parity", "ordinal", "data")
+        assert task in ("topic", "majority", "parity", "ordinal", "compose", "data")
+        assert split in ("all", "train", "test")
         self.task = "data" if data is not None else task
         self.n_words, self.noise, self.pool_size = n_words, noise, pool_size
         self.wrong_reward, self.max_attempts = wrong_reward, max_attempts
+        self.split, self.held_out = split, tuple(held_out)
         if data is not None:
             self.texts, self.labels, self.label_names = list(data[0]), list(data[1]), list(data[2])
             self.n_classes = len(self.label_names)
@@ -111,6 +119,21 @@ class ClassificationEnv(GameEnv):
                     c = self.label
                 words.append(pools[c][int(rng.integers(self.pool_size))])
             self.text = " ".join(words)
+        elif self.task == "compose":
+            pools = self._pools()
+            while True:
+                ta, tb = int(rng.integers(self.n_classes)), int(rng.integers(self.n_classes))
+                ask_b = bool(rng.random() < 0.5)
+                held = ask_b and tb in self.held_out
+                if self.split == "all" or (self.split == "train") != held:
+                    break
+
+            def seg(t):
+                return " ".join(pools[t if rng.random() >= self.noise else int(rng.integers(self.n_classes))][int(rng.integers(self.pool_size))]
+                                for _ in range(self.n_words // 2))
+
+            self.label = tb if ask_b else ta
+            self.text = f"segA: {seg(ta)} ; segB: {seg(tb)} ; ask: {'segB' if ask_b else 'segA'}"
         elif self.task == "ordinal":
             self.label = int(rng.integers(self.n_classes))
             words = []
