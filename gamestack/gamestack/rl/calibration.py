@@ -48,21 +48,36 @@ def nll(probs: Tensor, labels: Tensor) -> float:
     return -probs.gather(-1, labels[:, None]).clamp_min(1e-9).log().mean().item()
 
 
-def fit_temperature(logits: Tensor, labels: Tensor, iters: int = 200) -> float:
-    """Temperature T minimising NLL of softmax(logits / T) (finite logits only)."""
-    finite = torch.isfinite(logits)
-    z = logits.masked_fill(~finite, -1e9)
-    log_t = torch.zeros((), requires_grad=True)
-    opt = torch.optim.LBFGS([log_t], lr=0.5, max_iter=iters)
+def fit_temperature(logits: Tensor, labels: Tensor, lo: float = 1e-2, hi: float = 1e3, iters: int = 60) -> float:
+    """Temperature T in [lo, hi] minimising NLL of softmax(logits / T) (non-finite logits = illegal).
 
-    def closure():
-        opt.zero_grad()
-        loss = torch.nn.functional.cross_entropy(z / log_t.exp(), labels)
-        loss.backward()
-        return loss
+    Coarse log-spaced grid, then golden-section refinement around the best point. NLL is unimodal in
+    log T for a fixed set of logits, and a bounded 1-D search cannot diverge (LBFGS did: NaN on a
+    near-uniform model)."""
+    z = logits.masked_fill(~torch.isfinite(logits), -1e9).double()
+    y = labels
 
-    opt.step(closure)
-    return float(log_t.detach().exp())
+    def loss(log_t: float) -> float:
+        v = torch.nn.functional.cross_entropy(z / float(torch.tensor(log_t).exp()), y).item()
+        return v if v == v else float("inf")
+
+    grid = torch.linspace(float(torch.log(torch.tensor(lo))), float(torch.log(torch.tensor(hi))), 41).tolist()
+    vals = [loss(g) for g in grid]
+    i = min(range(len(grid)), key=vals.__getitem__)
+    a, b = grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)]
+    phi = (5 ** 0.5 - 1) / 2
+    c, d = b - phi * (b - a), a + phi * (b - a)
+    fc, fd = loss(c), loss(d)
+    for _ in range(iters):
+        if fc < fd:
+            b, d, fd = d, c, fc
+            c = b - phi * (b - a)
+            fc = loss(c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + phi * (b - a)
+            fd = loss(d)
+    return min(max(float(torch.tensor((a + b) / 2).exp()), lo), hi)
 
 
 def selective_accuracy(probs: Tensor, labels: Tensor, risk: float = 0.1) -> dict[str, float]:

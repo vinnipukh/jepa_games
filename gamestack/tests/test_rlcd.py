@@ -69,3 +69,15 @@ def test_temperature_scaling_fixes_overconfidence():
     sel = selective_accuracy(torch.softmax(logits / t, -1), labels, risk=0.2)
     assert 0 <= sel["coverage"] <= 1
     assert brier(torch.softmax(logits / t, -1), labels) < brier(torch.softmax(logits, -1), labels)
+
+
+def test_fit_temperature_is_finite_on_degenerate_models():
+    """Regression: LBFGS returned NaN for an untrained near-uniform model."""
+    labels = torch.randint(0, 4, (300,))
+    for logits in (torch.zeros(300, 4), torch.randn(300, 4) * 1e-4, torch.randn(300, 4) * 50):
+        t = fit_temperature(logits, labels)
+        assert t == t and 1e-2 <= t <= 1e3
+    masked = torch.randn(300, 4)
+    masked[:, 3] = float("-inf")
+    labels3 = torch.randint(0, 3, (300,))
+    assert fit_temperature(masked, labels3) == fit_temperature(masked, labels3)
