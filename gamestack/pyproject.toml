@@ -14,7 +14,7 @@ dynamic = ["version"]
 chess = ["chess>=1.10"]
 crafter = ["crafter>=1.8"]
 test = ["pytest>=8"]
-rl = ["torch>=2.4", "transformers>=4.40"]
+rl = ["torch>=2.4", "transformers>=4.40", "peft>=0.12"]
 data = ["datasets>=2.18"]
 all = ["chess>=1.10", "crafter>=1.8"]
 

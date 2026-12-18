@@ -96,11 +96,15 @@ def main() -> None:
     ap.add_argument("--kwargs", default='{"task": "topic", "n_classes": 4, "noise": 0.35}')
     ap.add_argument("--model", choices=["bow", "encoder_head"], default="bow")
     ap.add_argument("--steps", type=int, default=100)
+    ap.add_argument("--mode", choices=["full", "head_only"], default="full", help="which weights training updates")
     ap.add_argument("--out", help="write the markdown table here (e.g. reports/compare_topic.md)")
     a = ap.parse_args()
     model_fn = {"bow": BagOfWords, "encoder_head": EncoderWithHead}[a.model]
-    rows = compare(a.game, json.loads(a.kwargs), model_fn, CompareConfig(steps=a.steps))
-    md = to_markdown(rows, f"{a.game} {a.kwargs} model={a.model} steps={a.steps}")
+    from gamestack.rl import modes
+
+    params_fn = {"full": modes.full, "head_only": modes.head_only}[a.mode]
+    rows = compare(a.game, json.loads(a.kwargs), model_fn, CompareConfig(steps=a.steps), params_fn)
+    md = to_markdown(rows, f"{a.game} {a.kwargs} model={a.model} mode={a.mode} steps={a.steps}")
     print(md)
     if a.out:
         with open(a.out, "w") as f:

@@ -71,6 +71,9 @@ class RLCDConfig:
     # "REINFORCE with a group-mean baseline"). Dividing by std turns pure noise into unit-size updates
     # when the reward carries no signal (measured: overconfidence on unlearnable tasks).
     normalize_std: bool = False
+    # Weight of KL(policy || reference) over the legal options (exact: the options are enumerable).
+    # Keeps full or LoRA fine-tuning close to the starting model; needs ``ref_policy``.
+    beta: float = 0.0
 
 
 def _batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int], group_size: int):
@@ -87,7 +90,7 @@ def _batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int], group_size: int)
 
 
 def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Callable[[], GameEnv], seeds: Sequence[int],
-              cfg: RLCDConfig = RLCDConfig()) -> dict[str, float]:
+              cfg: RLCDConfig = RLCDConfig(), ref_policy: LogitPolicy | None = None) -> dict[str, float]:
     prompts, legal, labels, ordinal = _batch(env_fn, seeds, cfg.group_size)
     logits = masked_logits(policy(prompts).float(), legal)
     finite = torch.isfinite(logits)
@@ -103,6 +106,16 @@ def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Cal
     # grad log pi = eps / sigma^2 * dz/dtheta  (Gaussian exploration policy on the logits)
     surrogate = (noise.detach() / cfg.sigma**2 * logits.masked_fill(~finite, 0.0)).sum(-1)
     loss = -(adv * surrogate).mean()
+    kl_value = 0.0
+    if cfg.beta > 0:
+        if ref_policy is None:
+            raise ValueError("beta > 0 needs ref_policy")
+        with torch.no_grad():
+            ref_logp = torch.log_softmax(masked_logits(ref_policy(prompts).float(), legal), -1)
+        logp = torch.log_softmax(logits, -1)
+        kl = (logp.exp() * (logp - ref_logp)).masked_fill(~finite, 0.0).sum(-1).mean()
+        loss = loss + cfg.beta * kl
+        kl_value = kl.item()
     optimizer.zero_grad()
     loss.backward()
     torch.nn.utils.clip_grad_norm_([p for gr in optimizer.param_groups for p in gr["params"]], cfg.grad_clip)
@@ -110,4 +123,4 @@ def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Cal
     with torch.no_grad():
         clean = torch.softmax(logits.detach(), -1)
         acc = (clean.argmax(-1) == labels).float().mean().item()
-    return {"loss": loss.item(), "mean_reward": reward.mean().item(), "accuracy": acc}
+    return {"loss": loss.item(), "mean_reward": reward.mean().item(), "accuracy": acc, "kl": kl_value}
