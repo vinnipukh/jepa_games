@@ -12,7 +12,7 @@ from typing import Callable
 import torch
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits, sample
+from gamestack.rl.policy import LogitPolicy, masked_logits, options_of, policy_logits, sample
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Step:
     legal: list[int]
     action: int
     reward: float
+    names: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -54,12 +55,13 @@ def collect(env_fn: Callable[[], GameEnv], policy: LogitPolicy, seeds: list[int]
             break
         prompts = [prompt_of(envs[i]) for i in active]
         legal = [envs[i].legal_actions() for i in active]
-        logits = masked_logits(policy(prompts).float(), legal)
+        names = [options_of(envs[i], lg) for i, lg in zip(active, legal)]
+        logits = masked_logits(policy_logits(policy, prompts, legal, names).float(), legal)
         actions = sample(logits, temperature, greedy).tolist()
         still = []
-        for i, p, lg, a in zip(active, prompts, legal, actions):
+        for i, p, lg, nm, a in zip(active, prompts, legal, names, actions):
             _, r, term, trunc, _ = envs[i].step(a)
-            eps[i].steps.append(Step(p, lg, a, r))
+            eps[i].steps.append(Step(p, lg, a, r, nm))
             if not (term or trunc):
                 still.append(i)
         active = still

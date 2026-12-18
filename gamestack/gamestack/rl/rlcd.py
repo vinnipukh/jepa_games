@@ -25,7 +25,7 @@ import torch
 from torch import Tensor
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits
+from gamestack.rl.policy import LogitPolicy, masked_logits, options_of, policy_logits
 from gamestack.rl.rollout import prompt_of
 
 EPS = 1e-6
@@ -77,7 +77,7 @@ class RLCDConfig:
 
 
 def _batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int], group_size: int):
-    prompts, legal, labels, ordinal = [], [], [], False
+    prompts, legal, labels, names, ordinal = [], [], [], [], False
     for seed in seeds:
         env = env_fn()
         _, info = env.reset(seed=seed)
@@ -85,14 +85,15 @@ def _batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int], group_size: int)
         p, lg = prompt_of(env), env.legal_actions()
         prompts += [p] * group_size
         legal += [lg] * group_size
+        names += [options_of(env, lg)] * group_size
         labels += [info["label"]] * group_size
-    return prompts, legal, torch.tensor(labels), ordinal
+    return prompts, legal, torch.tensor(labels), ordinal, names
 
 
 def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Callable[[], GameEnv], seeds: Sequence[int],
               cfg: RLCDConfig = RLCDConfig(), ref_policy: LogitPolicy | None = None) -> dict[str, float]:
-    prompts, legal, labels, ordinal = _batch(env_fn, seeds, cfg.group_size)
-    logits = masked_logits(policy(prompts).float(), legal)
+    prompts, legal, labels, ordinal, names = _batch(env_fn, seeds, cfg.group_size)
+    logits = masked_logits(policy_logits(policy, prompts, legal, names).float(), legal)
     finite = torch.isfinite(logits)
     noise = torch.randn_like(logits) * cfg.sigma * finite
     with torch.no_grad():
@@ -111,7 +112,7 @@ def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Cal
         if ref_policy is None:
             raise ValueError("beta > 0 needs ref_policy")
         with torch.no_grad():
-            ref_logp = torch.log_softmax(masked_logits(ref_policy(prompts).float(), legal), -1)
+            ref_logp = torch.log_softmax(masked_logits(policy_logits(ref_policy, prompts, legal, names).float(), legal), -1)
         logp = torch.log_softmax(logits, -1)
         kl = (logp.exp() * (logp - ref_logp)).masked_fill(~finite, 0.0).sum(-1).mean()
         loss = loss + cfg.beta * kl

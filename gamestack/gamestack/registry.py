@@ -19,6 +19,7 @@ _GAMES: dict[str, tuple[str, str, str]] = {
     "go": ("gamestack.games.go", "GoEnv", ""),
     "crafter": ("gamestack.games.crafter_env", "CrafterGame", "pip install crafter"),
     "classify": ("gamestack.games.classify", "ClassificationEnv", ""),
+    "agentick": ("gamestack.games.agentick_env", "AgentickGame", 'pip install "agentick @ git+https://github.com/roger-creus/agentick"'),
     "uno": ("gamestack.games.uno", "UnoEnv", ""),
 }
 

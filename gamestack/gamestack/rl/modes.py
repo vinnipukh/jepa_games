@@ -56,3 +56,16 @@ def lora(model: torch.nn.Module, target_modules: list[str], r: int = 8, alpha: i
 
 def count(params: Iterable[torch.nn.Parameter]) -> int:
     return sum(p.numel() for p in params)
+
+
+def all_but(model: torch.nn.Module, frozen_prefixes: Iterable[str]) -> list[torch.nn.Parameter]:
+    """Freeze parameters whose name starts with one of ``frozen_prefixes``, train the rest.
+    Laya head-only (its own ``freeze_encoder=True``): ``all_but(policy.model, ["encoder."])``."""
+    frozen_prefixes = tuple(frozen_prefixes)
+    trainable = []
+    for name, p in model.named_parameters():
+        keep = not name.startswith(frozen_prefixes)
+        p.requires_grad_(keep)
+        if keep:
+            trainable.append(p)
+    return trainable

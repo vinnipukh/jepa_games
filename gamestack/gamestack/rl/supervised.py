@@ -13,23 +13,24 @@ from typing import Callable, Sequence
 import torch
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits
+from gamestack.rl.policy import LogitPolicy, masked_logits, options_of, policy_logits
 from gamestack.rl.rollout import prompt_of
 
 
 def labelled_batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int]):
-    prompts, legal, labels = [], [], []
+    prompts, legal, labels, names = [], [], [], []
     for s in seeds:
         env = env_fn()
         _, info = env.reset(seed=s)
         prompts.append(prompt_of(env)); legal.append(env.legal_actions()); labels.append(info["label"])
-    return prompts, legal, torch.tensor(labels)
+        names.append(options_of(env, legal[-1]))
+    return prompts, legal, torch.tensor(labels), names
 
 
 def ce_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Callable[[], GameEnv], seeds: Sequence[int],
             grad_clip: float = 1.0, label_smoothing: float = 0.0) -> dict[str, float]:
-    prompts, legal, labels = labelled_batch(env_fn, seeds)
-    logits = masked_logits(policy(prompts).float(), legal)
+    prompts, legal, labels, names = labelled_batch(env_fn, seeds)
+    logits = masked_logits(policy_logits(policy, prompts, legal, names).float(), legal)
     loss = torch.nn.functional.cross_entropy(logits.masked_fill(~torch.isfinite(logits), -1e9), labels,
                                              label_smoothing=label_smoothing)
     optimizer.zero_grad()

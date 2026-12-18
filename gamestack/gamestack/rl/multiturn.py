@@ -20,7 +20,7 @@ from typing import Callable, Sequence
 import torch
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits
+from gamestack.rl.policy import LogitPolicy, masked_logits, policy_logits
 from gamestack.rl.rollout import Episode, collect
 
 
@@ -66,12 +66,12 @@ def multiturn_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn
     for e, g in zip(eps, returns):
         for t, v in enumerate(g):
             sums[(e.group, t)].append(v)
-    prompts, legal, actions, adv = [], [], [], []
+    prompts, legal, actions, adv, names = [], [], [], [], []
     for e, g in zip(eps, returns):
         for t, (s, v) in enumerate(zip(e.steps, g)):
             b = sum(sums[(e.group, t)]) / len(sums[(e.group, t)])
-            prompts.append(s.prompt); legal.append(s.legal); actions.append(s.action); adv.append(v - b)
-    logits = masked_logits(policy(prompts).float(), legal) / cfg.temperature
+            prompts.append(s.prompt); legal.append(s.legal); actions.append(s.action); adv.append(v - b); names.append(s.names)
+    logits = masked_logits(policy_logits(policy, prompts, legal, names).float(), legal) / cfg.temperature
     logp_all = torch.log_softmax(logits, -1)
     logp = logp_all.gather(1, torch.tensor(actions)[:, None])[:, 0]
     loss = -(torch.tensor(adv) * logp).mean()

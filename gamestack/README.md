@@ -22,7 +22,8 @@ prompt, info = mix.reset(seed=0)
 | `chess` | python-chess | done |
 | `go` (5/7/9) | own | done |
 | `uno` | own | done |
-| `classify` (topic / majority / parity, or any HF dataset) | own | done |
+| `classify` (topic / majority / parity / ordinal / compose, or any HF dataset) | own | done |
+| `agentick` (37 grid-world tasks) | [roger-creus/agentick](https://github.com/roger-creus/agentick), MIT, optional install | adapter written, tested on a stub |
 | `crafter` (Minecraft-like) | crafter | done |
 | `openfront` clone | own | planned |
 | `openfront` real engine | OpenFrontIO (AGPL, external process) | planned |
@@ -63,3 +64,18 @@ For models that must report honest probabilities (Laya-style decision engines), 
 reports a distribution, Gaussian noise on the logits explores, the reward is a strictly proper scoring rule (log +
 spherical, ranked probability score for the `ordinal` task), the update is REINFORCE with a group-mean baseline.
 `gamestack.rl.calibration` has ECE, Brier, NLL, `fit_temperature` and selective accuracy at a target risk.
+
+### More training tools (`gamestack.rl`)
+
+| Module | What it does |
+|---|---|
+| `supervised` | cross-entropy baseline; every RL result should be compared with it |
+| `compare` | `python -m gamestack.rl.compare`: untrained / supervised / RLCD, each + temperature; accuracy, Brier, NLL, ECE on fixed held-out seeds (re-checkable later) |
+| `modes` | which weights train: `full`, `head_only`, `all_but(model, ["encoder."])` (Laya head-only), `lora` (peft) |
+| `rlcd` | `beta` = exact KL to a reference model; mean baseline by default (std-normalised advantages caused overconfidence on unlearnable tasks) |
+| `offline` | learn from logged decisions with right/wrong feedback only (proper binary score, clipped inverse propensity) |
+| `curriculum` | move one env parameter easy -> hard to keep success inside a band |
+| `multiturn` | active envs: TD(lambda) returns (lambda = 1 needs no critic), per-step group baseline |
+| `laya_policy` | Laya as a trainable option scorer (per-option logits via `laya.train`); tested on a stub, not on the real package yet |
+
+Option-scoring policies (Laya) set `needs_options = True` and receive `options=[{action_id: name}]`; all trainers pass them.

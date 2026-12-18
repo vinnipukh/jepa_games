@@ -28,6 +28,22 @@ def masked_logits(logits: Tensor, legal: Sequence[Sequence[int]]) -> Tensor:
     return logits.masked_fill(~mask, float("-inf"))
 
 
+def options_of(env, legal: Sequence[int]) -> list[str]:
+    """Names of the legal actions, in the order of ``legal``."""
+    return [env.action_name(a) for a in legal]
+
+
+def policy_logits(policy: LogitPolicy, prompts: Sequence[str], legal: Sequence[Sequence[int]],
+                  names: Sequence[Sequence[str]] | None = None) -> Tensor:
+    """Call ``policy``. Option-scoring policies (``needs_options = True``, e.g. ``LayaPolicy``) also get
+    ``options[i] = {action_id: name}`` for every prompt; plain policies get the prompts only."""
+    if getattr(policy, "needs_options", False):
+        if names is None:
+            raise ValueError("this policy scores options; pass the legal actions' names")
+        return policy(prompts, options=[dict(zip(lg, nm)) for lg, nm in zip(legal, names)])
+    return policy(prompts)
+
+
 def sample(logits: Tensor, temperature: float = 1.0, greedy: bool = False) -> Tensor:
     if greedy:
         return logits.argmax(-1)

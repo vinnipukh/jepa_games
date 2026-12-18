@@ -17,7 +17,7 @@ from typing import Callable
 import torch
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits
+from gamestack.rl.policy import LogitPolicy, masked_logits, policy_logits
 from gamestack.rl.rollout import Episode, collect
 
 
@@ -45,24 +45,24 @@ def advantages(eps: list[Episode], group_size: int) -> list[float]:
 
 
 def _flatten(eps: list[Episode], adv: list[float]):
-    prompts, legal, actions, advs = [], [], [], []
+    prompts, legal, actions, advs, names = [], [], [], [], []
     for e, a in zip(eps, adv):
         for s in e.steps:
-            prompts.append(s.prompt); legal.append(s.legal); actions.append(s.action); advs.append(a)
-    return prompts, legal, torch.tensor(actions), torch.tensor(advs)
+            prompts.append(s.prompt); legal.append(s.legal); actions.append(s.action); advs.append(a); names.append(s.names)
+    return prompts, legal, torch.tensor(actions), torch.tensor(advs), names
 
 
 def grpo_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Callable[[], GameEnv], seeds: list[int],
               cfg: GRPOConfig, ref_policy: LogitPolicy | None = None) -> dict[str, float]:
     eps = collect(env_fn, policy, seeds, cfg.group_size, cfg.max_steps, cfg.temperature)
     adv = advantages(eps, cfg.group_size)
-    prompts, legal, actions, advs = _flatten(eps, adv)
+    prompts, legal, actions, advs, names = _flatten(eps, adv)
     with torch.no_grad():
-        old = torch.log_softmax(masked_logits(policy(prompts).float(), legal) / cfg.temperature, -1).gather(1, actions[:, None])[:, 0]
-        ref = (torch.log_softmax(masked_logits(ref_policy(prompts).float(), legal), -1) if ref_policy and cfg.beta > 0 else None)
+        old = torch.log_softmax(masked_logits(policy_logits(policy, prompts, legal, names).float(), legal) / cfg.temperature, -1).gather(1, actions[:, None])[:, 0]
+        ref = (torch.log_softmax(masked_logits(policy_logits(ref_policy, prompts, legal, names).float(), legal), -1) if ref_policy and cfg.beta > 0 else None)
     loss_value = 0.0
     for _ in range(cfg.epochs):
-        logp_all = torch.log_softmax(masked_logits(policy(prompts).float(), legal) / cfg.temperature, -1)
+        logp_all = torch.log_softmax(masked_logits(policy_logits(policy, prompts, legal, names).float(), legal) / cfg.temperature, -1)
         logp = logp_all.gather(1, actions[:, None])[:, 0]
         ratio = (logp - old).exp()
         loss = -torch.min(ratio * advs, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * advs).mean()

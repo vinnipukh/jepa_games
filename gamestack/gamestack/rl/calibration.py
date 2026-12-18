@@ -12,19 +12,20 @@ import torch
 from torch import Tensor
 
 from gamestack.core import GameEnv
-from gamestack.rl.policy import LogitPolicy, masked_logits
+from gamestack.rl.policy import LogitPolicy, masked_logits, options_of, policy_logits
 from gamestack.rl.rollout import prompt_of
 
 
 @torch.no_grad()
 def predict_probs(policy: LogitPolicy, env_fn: Callable[[], GameEnv], seeds: Sequence[int]) -> tuple[Tensor, Tensor]:
     """Logits (legal-masked) and true labels on ``seeds``. Needs ``info['label']`` from ``reset``."""
-    prompts, legal, labels = [], [], []
+    prompts, legal, labels, names = [], [], [], []
     for s in seeds:
         env = env_fn()
         _, info = env.reset(seed=s)
         prompts.append(prompt_of(env)); legal.append(env.legal_actions()); labels.append(info["label"])
-    return masked_logits(policy(prompts).float(), legal), torch.tensor(labels)
+        names.append(options_of(env, legal[-1]))
+    return masked_logits(policy_logits(policy, prompts, legal, names).float(), legal), torch.tensor(labels)
 
 
 def ece(probs: Tensor, labels: Tensor, bins: int = 15) -> float:
