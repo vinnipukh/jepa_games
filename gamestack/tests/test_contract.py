@@ -81,7 +81,14 @@ def test_illegal_text_penalised_without_state_change(name):
 
 
 def test_mix_env():
-    mix = MixEnv([g for g in GAMES if g != "water_sort"])
+    available = []
+    for g in GAMES:  # optional games (water_sort native module, agentick) may not be installed
+        try:
+            make(g, **KW.get(g, {}))
+            available.append(g)
+        except ImportError:
+            pass
+    mix = MixEnv([g for g in available if g != "water_sort"], game_kwargs=KW)
     seen = set()
     for ep in range(12):
         text, info = mix.reset(seed=ep)
