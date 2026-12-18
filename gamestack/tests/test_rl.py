@@ -13,26 +13,8 @@ from gamestack.rl.policy import CausalLMPolicy, HFClassifierPolicy, masked_logit
 from gamestack.rl.rollout import Episode, Step, collect
 
 
-class BagPolicy(torch.nn.Module):
-    """Toy model: hashed bag of words -> linear logits."""
-
-    def __init__(self, n_actions, buckets=2048):
-        super().__init__()
-        self.buckets = buckets
-        self.emb = torch.nn.EmbeddingBag(buckets, n_actions, mode="sum")
-
-    def forward(self, prompts):
-        ids = [[hash_word(w) % self.buckets for w in p.split("Text:")[-1].split()] for p in prompts]
-        flat = torch.tensor([i for row in ids for i in row])
-        offs = torch.tensor([0] + [len(r) for r in ids[:-1]]).cumsum(0)
-        return self.emb(flat, offs)
-
-
-def hash_word(w):  # stable across runs, unlike hash()
-    h = 0
-    for c in w:
-        h = (h * 131 + ord(c)) % 1_000_003
-    return h
+from gamestack.rl.models import BagOfWords as BagPolicy
+from gamestack.rl.models import stable_hash as hash_word
 
 
 def test_advantages_group_normalised():

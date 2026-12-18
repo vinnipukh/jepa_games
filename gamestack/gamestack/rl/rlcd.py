@@ -67,6 +67,10 @@ class RLCDConfig:
     w_log: float = 0.5
     w_sph: float = 0.5
     w_rps: float = 1.0
+    # Divide advantages by the group std (GRPO). False = mean baseline only (as the Laya card describes:
+    # "REINFORCE with a group-mean baseline"). Dividing by std turns pure noise into unit-size updates
+    # when the reward carries no signal (measured: overconfidence on unlearnable tasks).
+    normalize_std: bool = False
 
 
 def _batch(env_fn: Callable[[], GameEnv], seeds: Sequence[int], group_size: int):
@@ -92,7 +96,10 @@ def rlcd_step(policy: LogitPolicy, optimizer: torch.optim.Optimizer, env_fn: Cal
         reported = torch.softmax(logits.detach() + noise, -1)
         reward = score(reported, labels, ordinal, cfg.w_log, cfg.w_sph, cfg.w_rps)
         g = reward.view(-1, cfg.group_size)
-        adv = ((g - g.mean(1, keepdim=True)) / (g.std(1, unbiased=False, keepdim=True) + 1e-4)).view(-1)
+        adv = g - g.mean(1, keepdim=True)
+        if cfg.normalize_std:
+            adv = adv / (g.std(1, unbiased=False, keepdim=True) + 1e-4)
+        adv = adv.view(-1)
     # grad log pi = eps / sigma^2 * dz/dtheta  (Gaussian exploration policy on the logits)
     surrogate = (noise.detach() / cfg.sigma**2 * logits.masked_fill(~finite, 0.0)).sum(-1)
     loss = -(adv * surrogate).mean()

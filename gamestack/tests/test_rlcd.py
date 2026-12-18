@@ -5,7 +5,7 @@ torch = pytest.importorskip("torch")
 from gamestack import make
 from gamestack.rl.calibration import brier, ece, fit_temperature, predict_probs, selective_accuracy
 from gamestack.rl.rlcd import RLCDConfig, log_score, rlcd_step, rps_score, score, spherical_score
-from tests.test_rl import BagPolicy
+from gamestack.rl.models import BagOfWords as BagPolicy
 
 
 @pytest.mark.parametrize("rule", [log_score, spherical_score, rps_score])
